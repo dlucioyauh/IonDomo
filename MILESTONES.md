@@ -91,3 +91,8 @@ Sistema enterprise de controle parental e bem-estar digital, com foco em privaci
 ---
 
 *Última atualização: 2026-11-22*
+
+## 📈 Log de Progresso (auditoria)
+- 2026-11-23: Enforcement implementado; bugs #21 (Looper) e #22 (anti-paradoxo) corrigidos.
+- 2026-11-29: **Bloqueio validado em dispositivo real** (screenshot: overlay 🛡️ sobre Instagram). Polling 10s estável.
+- Próximo marco: **v0.7.0 — Bíblia Unlock** (issue #11), via Pull Request.
