@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"io"
+	"strings"
 	"os"
 	"os/signal"
 	"syscall"
@@ -296,6 +299,194 @@ func handleGetRules(c echo.Context) error {
 	return c.JSON(http.StatusOK, rules)
 }
 
+
+// ================= BIBLE UNLOCK (Issue #11 - Parte A) =================
+
+type BibleAPIResponse struct {
+	Reference string `json:"reference"`
+	Content   string `json:"content"`
+}
+
+func handleGetBibleChapter(c echo.Context) error {
+	book := c.Param("book")
+	var chapter int
+	if _, err := fmt.Sscanf(c.Param("chapter"), "%d", &chapter); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid chapter"})
+	}
+
+	var content string
+	err := dbPool.QueryRow(context.Background(),
+		`SELECT content FROM bible_chapters_cache WHERE book=$1 AND chapter=$2`,
+		book, chapter).Scan(&content)
+
+	if err != nil {
+		apiURL := fmt.Sprintf("https://bible-api.com/%s+%d?translation=almeida", book, chapter)
+		resp, err := http.Get(apiURL)
+		if err != nil || resp.StatusCode != 200 {
+			return c.JSON(http.StatusBadGateway, map[string]string{"error": "bible api unavailable"})
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+
+		var apiResp BibleAPIResponse
+		if err := json.Unmarshal(body, &apiResp); err != nil {
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "parse failed"})
+		}
+		content = apiResp.Content
+
+		_, _ = dbPool.Exec(context.Background(),
+			`INSERT INTO bible_chapters_cache (book, chapter, content) VALUES ($1, $2, $3)
+			 ON CONFLICT (book, chapter) DO UPDATE SET content=EXCLUDED.content, fetched_at=NOW()`,
+			book, chapter, content)
+	}
+
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"book": book, "chapter": chapter,
+		"content": applySubstitutions(content),
+		"substitutions_applied": bibleSubstitutionsEnabled,
+	})
+}
+
+func handleGetBibleQuiz(c echo.Context) error {
+	book := c.Param("book")
+	var chapter int
+	if _, err := fmt.Sscanf(c.Param("chapter"), "%d", &chapter); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid chapter"})
+	}
+
+	rows, err := dbPool.Query(context.Background(),
+		`SELECT id, question, options, correct_index FROM bible_quizzes
+		 WHERE book=$1 AND chapter=$2 ORDER BY id LIMIT 3`, book, chapter)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "db error"})
+	}
+	defer rows.Close()
+
+	type QuizQuestion struct {
+		ID       int      `json:"id"`
+		Question string   `json:"question"`
+		Options  []string `json:"options"`
+	}
+	var questions []QuizQuestion
+	for rows.Next() {
+		var q QuizQuestion
+		var optsJSON []byte
+		var correctIdx int
+		if err := rows.Scan(&q.ID, &q.Question, &optsJSON, &correctIdx); err != nil { continue }
+		var opts []string
+		_ = json.Unmarshal(optsJSON, &opts)
+		q.Options = opts
+		q.Question = applySubstitutions(q.Question)
+		for i := range q.Options { q.Options[i] = applySubstitutions(q.Options[i]) }
+		questions = append(questions, q)
+	}
+	if len(questions) == 0 {
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "quiz not available"})
+	}
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"book": book, "chapter": chapter, "questions": questions,
+	})
+}
+
+func handleSubmitBibleQuiz(c echo.Context) error {
+	var req struct {
+		DeviceID string `json:"device_id"`
+		AppName  string `json:"app_name"`
+		Book     string `json:"book"`
+		Chapter  int    `json:"chapter"`
+		Answers  []struct {
+			ID          int `json:"id"`
+			AnswerIndex int `json:"answer_index"`
+		} `json:"answers"`
+		Summary string `json:"summary"`
+	}
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+	}
+
+	score := 0
+	var details []map[string]interface{}
+	for _, ans := range req.Answers {
+		var correctIdx int
+		err := dbPool.QueryRow(context.Background(),
+			`SELECT correct_index FROM bible_quizzes WHERE id=$1`, ans.ID).Scan(&correctIdx)
+		if err != nil { continue }
+		correct := ans.AnswerIndex == correctIdx
+		if correct { score++ }
+		details = append(details, map[string]interface{}{
+			"question_id": ans.ID, "answer": ans.AnswerIndex,
+			"correct": correctIdx, "is_right": correct,
+		})
+	}
+
+	total := len(req.Answers)
+	if total == 0 { total = 1 }
+	unlocked := score >= 2
+
+	questionsJSON, _ := json.Marshal(details)
+	_, err := dbPool.Exec(context.Background(),
+		`INSERT INTO bible_unlocks (device_id, app_name, bible_book, bible_chapter, questions, answers, summary, score, unlocked, completed_at)
+		 VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8, $9, NOW())`,
+		req.DeviceID, req.AppName, req.Book, req.Chapter,
+		questionsJSON, questionsJSON, req.Summary, score, unlocked)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "save failed"})
+	}
+
+	if unlocked {
+		_, _ = dbPool.Exec(context.Background(),
+			`INSERT INTO parental_controls (device_id, app_name, is_blocked, updated_at)
+			 VALUES ($1, $2, FALSE, NOW())
+			 ON CONFLICT (device_id, app_name) DO UPDATE SET is_blocked=FALSE, updated_at=NOW()`,
+			req.DeviceID, req.AppName)
+	}
+
+	msg := "Desbloqueado por 2 horas!"
+	if !unlocked { msg = "Score insuficiente. Tente ler novamente." }
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"score": score, "total": len(req.Answers),
+		"unlocked": unlocked, "time_granted_sec": 7200, "message": msg,
+	})
+}
+
+func handleGetParentReports(c echo.Context) error {
+	deviceID := c.QueryParam("device_id")
+	query := `SELECT id, bible_book, bible_chapter, app_name, score, unlocked, summary, completed_at
+	          FROM bible_unlocks`
+	var args []interface{}
+	if deviceID != "" {
+		query += " WHERE device_id = $1"
+		args = append(args, deviceID)
+	}
+	query += " ORDER BY completed_at DESC LIMIT 50"
+
+	rows, err := dbPool.Query(context.Background(), query, args...)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "db error"})
+	}
+	defer rows.Close()
+
+	type Report struct {
+		ID        int       `json:"id"`
+		Book      string    `json:"book"`
+		Chapter   int       `json:"chapter"`
+		AppName   string    `json:"app_name"`
+		Score     int       `json:"score"`
+		Unlocked  bool      `json:"unlocked"`
+		Summary   *string   `json:"summary"`
+		Completed time.Time `json:"completed_at"`
+	}
+	var reports []Report
+	for rows.Next() {
+		var r Report
+		if err := rows.Scan(&r.ID, &r.Book, &r.Chapter, &r.AppName, &r.Score, &r.Unlocked, &r.Summary, &r.Completed); err != nil {
+			continue
+		}
+		reports = append(reports, r)
+	}
+	return c.JSON(http.StatusOK, map[string]interface{}{"reports": reports, "count": len(reports)})
+}
+
 func main() {
 	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
 	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: "15:04:05"})
@@ -331,6 +522,11 @@ func main() {
 	e.POST("/api/v1/control/block", handleToggleBlock)
 	e.POST("/api/v1/control/limit", handleSetLimit)
 	e.GET("/api/v1/rules", handleGetRules)
+
+	e.GET("/api/v1/bible/chapter/:book/:chapter", handleGetBibleChapter)
+	e.GET("/api/v1/bible/quiz/:book/:chapter", handleGetBibleQuiz)
+	e.POST("/api/v1/bible/submit", handleSubmitBibleQuiz)
+	e.GET("/api/v1/parent/reports", handleGetParentReports)
 
 	go func() {
 		log.Info().Str("addr", "0.0.0.0:8080").Msg("IonDomo Backend started")
