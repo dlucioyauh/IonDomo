@@ -1,36 +1,36 @@
 package api
 
 import (
-    "github.com/labstack/echo/v4"
-    echomw "github.com/labstack/echo/v4/middleware"
+	"github.com/labstack/echo/v4"
+	echomw "github.com/labstack/echo/v4/middleware"
 
-    "github.com/dlucioyauh/IonDomo/backend-api/internal/config"
-    "github.com/dlucioyauh/IonDomo/backend-api/internal/middleware"
+	"github.com/dlucioyauh/IonDomo/backend-api/internal/config"
+	"github.com/dlucioyauh/IonDomo/backend-api/internal/middleware"
 )
 
 func SetupRouter(cfg *config.Config) *echo.Echo {
-    e := echo.New()
-    e.HideBanner = true
+	e := echo.New()
+	e.HideBanner = true
 
-    e.Use(echomw.Recover())
-    e.Use(echomw.RequestID())
-    e.Use(middleware.Logger())
-    e.Use(echomw.CORSWithConfig(echomw.CORSConfig{
-        AllowOrigins: cfg.CORS.Origins,
-        AllowMethods: []string{"GET", "POST", "OPTIONS"},
-    }))
+	e.Use(echomw.Recover())
+	e.Use(echomw.RequestID())
+	e.Use(middleware.Logger())
+	e.Use(echomw.CORSWithConfig(echomw.CORSConfig{
+		AllowOrigins: cfg.CORS.Origins,
+		AllowMethods: []string{"GET", "POST", "OPTIONS"},
+	}))
 
-    rl := middleware.NewRateLimiter(cfg.RateLimit.RequestsPerMinute, cfg.RateLimit.Burst)
-    e.Use(rl.Middleware())
+	rl := middleware.NewRateLimiter(cfg.RateLimit.RequestsPerMinute, cfg.RateLimit.Burst)
+	e.Use(rl.Middleware())
 
-    handlers := NewHandlers()
-    e.GET("/health", handlers.HealthCheck)
-    e.POST("/api/v1/telemetry", handlers.ReceiveTelemetry)
-    e.GET("/", func(c echo.Context) error {
-        return c.HTML(200, landingPageHTML)
-    })
+	handlers := NewHandlers()
+	e.GET("/health", handlers.HealthCheck)
+	e.POST("/api/v1/telemetry", handlers.ReceiveTelemetry)
+	e.GET("/", func(c echo.Context) error {
+		return c.HTML(200, landingPageHTML)
+	})
 
-    return e
+	return e
 }
 
 const landingPageHTML = `<!DOCTYPE html>

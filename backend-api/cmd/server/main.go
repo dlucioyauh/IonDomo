@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-		"net/http"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -304,7 +304,6 @@ func handleGetRules(c echo.Context) error {
 	return c.JSON(http.StatusOK, rules)
 }
 
-
 // ================= BIBLE UNLOCK (Issue #11 - Parte A) =================
 
 type BibleAPIResponse struct {
@@ -347,7 +346,7 @@ func handleGetBibleChapter(c echo.Context) error {
 
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"book": book, "chapter": chapter,
-		"content": applySubstitutions(content),
+		"content":               applySubstitutions(content),
 		"substitutions_applied": bibleSubstitutionsEnabled,
 	})
 }
@@ -377,12 +376,16 @@ func handleGetBibleQuiz(c echo.Context) error {
 		var q QuizQuestion
 		var optsJSON []byte
 		var correctIdx int
-		if err := rows.Scan(&q.ID, &q.Question, &optsJSON, &correctIdx); err != nil { continue }
+		if err := rows.Scan(&q.ID, &q.Question, &optsJSON, &correctIdx); err != nil {
+			continue
+		}
 		var opts []string
 		_ = json.Unmarshal(optsJSON, &opts)
 		q.Options = opts
 		q.Question = applySubstitutions(q.Question)
-		for i := range q.Options { q.Options[i] = applySubstitutions(q.Options[i]) }
+		for i := range q.Options {
+			q.Options[i] = applySubstitutions(q.Options[i])
+		}
 		questions = append(questions, q)
 	}
 	if len(questions) == 0 {
@@ -415,9 +418,13 @@ func handleSubmitBibleQuiz(c echo.Context) error {
 		var correctIdx int
 		err := dbPool.QueryRow(context.Background(),
 			`SELECT correct_index FROM bible_quizzes WHERE id=$1`, ans.ID).Scan(&correctIdx)
-		if err != nil { continue }
+		if err != nil {
+			continue
+		}
 		correct := ans.AnswerIndex == correctIdx
-		if correct { score++ }
+		if correct {
+			score++
+		}
 		details = append(details, map[string]interface{}{
 			"question_id": ans.ID, "answer": ans.AnswerIndex,
 			"correct": correctIdx, "is_right": correct,
@@ -425,7 +432,9 @@ func handleSubmitBibleQuiz(c echo.Context) error {
 	}
 
 	total := len(req.Answers)
-	if total == 0 { total = 1 }
+	if total == 0 {
+		total = 1
+	}
 	unlocked := score >= 2
 
 	questionsJSON, _ := json.Marshal(details)
@@ -447,7 +456,9 @@ func handleSubmitBibleQuiz(c echo.Context) error {
 	}
 
 	msg := "Desbloqueado por 2 horas!"
-	if !unlocked { msg = "Score insuficiente. Tente ler novamente." }
+	if !unlocked {
+		msg = "Score insuficiente. Tente ler novamente."
+	}
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"score": score, "total": len(req.Answers),
 		"unlocked": unlocked, "time_granted_sec": 7200, "message": msg,
