@@ -1,0 +1,65 @@
+-- Migration 010: Bible content cache + quizzes
+-- Parte A da Issue #11 (Bible Unlock)
+
+CREATE TABLE IF NOT EXISTS bible_chapters_cache (
+    book TEXT NOT NULL,
+    chapter INT NOT NULL,
+    content TEXT NOT NULL,
+    fetched_at TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (book, chapter)
+);
+
+CREATE TABLE IF NOT EXISTS bible_quizzes (
+    id SERIAL PRIMARY KEY,
+    book TEXT NOT NULL,
+    chapter INT NOT NULL,
+    question TEXT NOT NULL,
+    options JSONB NOT NULL,
+    correct_index INT NOT NULL CHECK (correct_index BETWEEN 0 AND 3)
+);
+CREATE INDEX IF NOT EXISTS idx_bible_quizzes_chapter ON bible_quizzes(book, chapter);
+
+-- Seed: 5 capítulos populares com 3 perguntas cada
+INSERT INTO bible_quizzes (book, chapter, question, options, correct_index) VALUES
+-- João 3 (Nicodemos, "Deus amou o mundo")
+('joao', 3, 'Quem veio falar com Jesus à noite, conforme João 3?',
+ '["Nicodemos", "Pedro", "João Batista", "José de Arimateia"]', 0),
+('joao', 3, 'Jesus disse que é preciso nascer de novo. De quê?',
+ '["Da água e do Espírito", "Do pecado apenas", "Da família", "Do batismo de João"]', 0),
+('joao', 3, 'Segundo João 3:16, por que Deus deu seu Filho?',
+ '["Para julgar o mundo", "Porque amou o mundo", "Para condenar os ímpios", "Para mostrar poder"]', 1),
+
+-- Salmo 23 (O Senhor é meu pastor)
+('salmos', 23, 'Como Davi descreve o Senhor no início do Salmo 23?',
+ '["Meu rei", "Meu pastor", "Meu juiz", "Meu escudo"]', 1),
+('salmos', 23, 'Mesmo andando pelo vale da sombra da morte, Davi não teme porque:',
+ '["Ele é forte", "Tu estás comigo", "Seus inimigos fugiram", "Ele tem armas"]', 1),
+('salmos', 23, 'O que o Senhor prepara para Davi na presença dos seus inimigos?',
+ '["Uma mesa", "Uma espada", "Um exército", "Uma fuga"]', 0),
+
+-- Mateus 6 (Pai Nosso)
+('mateus', 6, 'Como Jesus ensina a começar a oração (Pai Nosso)?',
+ '["Deus poderoso", "Pai nosso que estás nos céus", "Senhor dos exércitos", "Ó Deus"]', 1),
+('mateus', 6, 'Jesus disse para não andar ansioso. O que ele usa como exemplo?',
+ '["Os reis", "Os lírios do campo e as aves", "Os soldados", "Os pescadores"]', 1),
+('mateus', 6, 'Segundo Mateus 6:33, o que devemos buscar primeiro?',
+ '["Riquezas", "O reino de Deus e sua justiça", "Fama", "Sabedoria"]', 1),
+
+-- Provérbios 3 (Confia no Senhor)
+('proverbios', 3, 'Provérbios 3:5 diz para confiar no Senhor de todo o:',
+ '["Pensamento", "Coração", "Ser", "Força"]', 1),
+('proverbios', 3, 'O que NÃO devemos fazer, segundo Provérbios 3:5?',
+ '["Orar", "Confiar", "Nos apoiar em nosso próprio entendimento", "Amar"]', 2),
+('proverbios', 3, 'Segundo Provérbios 3:9, com o que devemos honrar o Senhor?',
+ '["Nossos bens e as primícias", "Apenas orações", "Sacrifícios de animais", "Jejum"]', 0),
+
+-- 1 Coríntios 13 (O amor)
+('1 corintios', 13, 'Segundo 1 Coríntios 13, sem o amor, mesmo que eu fale línguas, sou como:',
+ '["Um anjo", "Um bronze que soa", "Um profeta", "Um rei"]', 1),
+('1 corintios', 13, 'Qual destas NÃO é uma característica do amor, conforme o capítulo?',
+ '["É paciente", "É bondoso", "Se irrita facilmente", "Tudo suporta"]', 2),
+('1 corintios', 13, 'O que permanece para sempre, segundo 1 Coríntios 13:13?',
+ '["Fé, esperança e amor", "Riquezas e saúde", "Sabedoria e força", "Família e amigos"]', 0);
+
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO iondomo;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO iondomo;

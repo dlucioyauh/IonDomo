@@ -25,3 +25,6 @@ capture/
 *.hprofgitleaks-report.json
 android-agent/.gradle/
 android-agent/build/
+
+.env
+.env.local
