@@ -10,7 +10,7 @@ import (
 func main() {
 	// Testar API bible-api.com (gratuita, sem autenticação)
 	url := "https://bible-api.com/john+3:16?translation=almeida"
-	
+
 	resp, err := http.Get(url)
 	if err != nil {
 		fmt.Printf("❌ Erro: %v\n", err)
