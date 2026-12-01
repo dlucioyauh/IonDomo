@@ -158,6 +158,13 @@ type DashboardApp struct {
 
 func handleGetDashboard(c echo.Context) error {
 	reqID := c.Response().Header().Get(echo.HeaderXRequestID)
+	deviceID := c.QueryParam("device_id")
+	deviceFilter := ""
+	var args []any
+	if deviceID != "" {
+		deviceFilter = " AND a.device_id = $1"
+		args = append(args, deviceID)
+	}
 	query := `
 		SELECT
 			a.app_name,
@@ -174,12 +181,14 @@ func handleGetDashboard(c echo.Context) error {
 		LEFT JOIN parental_controls p ON a.device_id = p.device_id AND a.app_name = p.app_name
 		LEFT JOIN app_catalog ac ON a.app_name = ac.app_name
 		WHERE a.date = CURRENT_DATE AND a.app_name != 'com.ionkod.iondomo'
+			AND COALESCE(ac.is_system, FALSE) = FALSE
+	` + deviceFilter + `
 		GROUP BY a.app_name, p.is_blocked, p.daily_limit_seconds, p.requires_bible_unlock,
 				 ac.is_system, ac.icon_base64, ac.label, ac.risk_level, ac.risk_reasons
 		ORDER BY total_duration DESC
 		LIMIT 50
 	`
-	rows, err := dbPool.Query(context.Background(), query)
+	rows, err := dbPool.Query(context.Background(), query, args...)
 	if err != nil {
 		log.Error().Err(err).Str("request_id", reqID).Msg("Dashboard query failed")
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Database error"})
@@ -192,9 +201,6 @@ func handleGetDashboard(c echo.Context) error {
 		if err := rows.Scan(&app.AppName, &app.DurationSeconds, &app.IsBlocked, &app.DailyLimit,
 			&app.RequiresBible, &app.IsSystem, &app.Icon, &app.Label, &app.RiskLevel, &app.RiskReasons); err != nil {
 			log.Error().Err(err).Msg("Failed to scan dashboard row")
-			continue
-		}
-		if app.IsSystem {
 			continue
 		}
 		totalTime += app.DurationSeconds
@@ -251,10 +257,9 @@ func handleSetLimit(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"status": "updated"})
 }
 
-
 type DeviceRules struct {
-	BlockedApps []string          `json:"blocked_apps"`
-	Limits      map[string]int    `json:"limits"` // app_name -> seconds
+	BlockedApps []string       `json:"blocked_apps"`
+	Limits      map[string]int `json:"limits"` // app_name -> seconds
 }
 
 func handleGetRules(c echo.Context) error {
