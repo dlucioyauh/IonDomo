@@ -16,6 +16,17 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [0.4.5] - 2026-11-22
+
+### 🏗️ Fix de design: ícones só de apps USADOS (441 -> ~20)
+- ✅ AppIconCollector v5: cruza UsageStats (24h) x PackageManager, filtra FLAG_SYSTEM
+- ✅ Payload ~60KB (antes ~3MB), BodyLimit 5M, errorStream corrigido
+- ✅ Filtro de system automático (só apps não-system usados entram no catálogo)
+- 🚧 Issue #17 registrada
+- 💡 LGPD: minimização real (não coletar ícone de 441 pacotes)
+
+---
+
 ## [0.4.4] - 2026-11-22
 
 ### 🐛 Fix raiz: NetworkOnMainThreadException (thread)
