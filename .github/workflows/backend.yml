@@ -1,0 +1,16 @@
+name: Backend CI
+on:
+  pull_request: { paths: ['backend-api/**'] }
+  push: { branches: [main], paths: ['backend-api/**'] }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend-api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: backend-api/go.mod }
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test ./...
