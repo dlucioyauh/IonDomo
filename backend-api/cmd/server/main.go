@@ -536,7 +536,7 @@ func main() {
 	e.Use(middleware.BodyLimit("5M"))
 
 	// ===== AUTH =====
-		// ===== AUTH (público) =====
+	// ===== AUTH (público) =====
 	e.POST("/api/v1/auth/register", handleAuthRegister)
 	e.POST("/api/v1/auth/login", handleAuthLogin)
 	e.POST("/api/v1/auth/refresh", handleAuthRefresh)
