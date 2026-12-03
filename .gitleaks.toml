@@ -1,0 +1,10 @@
+title = "IonDomo gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "arquivo de exemplo sem credenciais reais (cobre o leak historico)"
+paths = [
+    '''backend-api/\.env\.example''',
+]
