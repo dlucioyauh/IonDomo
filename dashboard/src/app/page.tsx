@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "../lib/auth";
 import { useEffect, useState } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { 
@@ -90,7 +91,7 @@ export default function Dashboard() {
   const [search, setSearch] = useState("");
 
   const loadData = () => {
-    fetch("http://192.168.3.109:8080/api/v1/dashboard")
+    apiFetch("/api/v1/dashboard")
       .then((res) => {
         if (!res.ok) throw new Error(`Backend retornou HTTP ${res.status}`);
         return res.json();
@@ -116,7 +117,7 @@ export default function Dashboard() {
   useEffect(() => { loadData(); }, []);
 
   const toggleBlock = async (app: AppUsage) => {
-    await fetch("http://192.168.3.109:8080/api/v1/control/block", {
+    await apiFetch("/api/v1/control/block", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -129,7 +130,7 @@ export default function Dashboard() {
   };
 
   const setLimit = async (app: AppUsage, hours: number) => {
-    await fetch("http://192.168.3.109:8080/api/v1/control/limit", {
+    await apiFetch("/api/v1/control/limit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

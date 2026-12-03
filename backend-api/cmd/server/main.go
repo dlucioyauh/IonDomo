@@ -526,23 +526,50 @@ func main() {
 	e.Use(middleware.Recover())
 	e.Use(middleware.RequestID())
 	e.Use(middleware.Logger())
-	e.Use(middleware.CORS())
+	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+		AllowOrigins:     corsOrigins(),
+		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete},
+		AllowHeaders:     []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization, "X-Device-Token"},
+		AllowCredentials: true,
+		MaxAge:           86400,
+	}))
 	e.Use(middleware.BodyLimit("5M"))
+
+	// ===== AUTH =====
+		// ===== AUTH (público) =====
+	e.POST("/api/v1/auth/register", handleAuthRegister)
+	e.POST("/api/v1/auth/login", handleAuthLogin)
+	e.POST("/api/v1/auth/refresh", handleAuthRefresh)
+	e.POST("/api/v1/auth/device-pair", handleAuthPairDevice)
+
+	// ===== ROTAS DE PAI (JWT) =====
+	protected := e.Group("/api/v1", jwtAuthMiddleware())
+	protected.GET("/dashboard", handleGetDashboard)
+	protected.POST("/rules", handleCreateRule)
+	protected.GET("/rules", handleGetRules)
+	protected.PUT("/rules/:id", handleUpdateRule)
+	protected.DELETE("/rules/:id", handleDeleteRule)
+
+	// ===== ROTAS DE DEVICE (token simples) =====
+	device := e.Group("/api/v1", deviceAuthMiddleware())
+	device.GET("/device/rules", handleGetDeviceRules)
+	device.POST("/telemetry", handleTelemetry)
+	device.GET("/app-catalog", handleGetAppCatalog)
 
 	e.GET("/health", func(c echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{"status": "healthy"})
 	})
 	e.POST("/api/v1/telemetry", handleTelemetry)
-	e.GET("/api/v1/dashboard", handleGetDashboard)
+	protected.GET("/dashboard", handleGetDashboard)
 	e.POST("/api/v1/app-catalog", handleAppCatalog)
-	e.POST("/api/v1/control/block", handleToggleBlock)
-	e.POST("/api/v1/control/limit", handleSetLimit)
-	e.GET("/api/v1/rules", handleGetRules)
+	protected.POST("/control/block", handleToggleBlock)
+	protected.POST("/control/limit", handleSetLimit)
+	protected.GET("/rules", handleGetRules)
 
 	e.GET("/api/v1/bible/chapter/:book/:chapter", handleGetBibleChapter)
 	e.GET("/api/v1/bible/quiz/:book/:chapter", handleGetBibleQuiz)
 	e.POST("/api/v1/bible/submit", handleSubmitBibleQuiz)
-	e.GET("/api/v1/parent/reports", handleGetParentReports)
+	protected.GET("/parent/reports", handleGetParentReports)
 
 	go func() {
 		log.Info().Str("addr", "0.0.0.0:8080").Msg("IonDomo Backend started")
