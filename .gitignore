@@ -28,3 +28,5 @@ android-agent/build/
 
 .env
 .env.local
+backend-api/cookies.txt
+backend-api/server
