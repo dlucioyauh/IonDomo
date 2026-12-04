@@ -19,11 +19,11 @@ class PairingActivity : Activity() {
         SecureConfigManager.initialize(applicationContext)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 96, 48, 48) }
         val title = TextView(this).apply { text = "Parear dispositivo"; textSize = 22f }
-        val hint = TextView(this).apply { text = "Digite o codigo de 6 caracteres gerado no dashboard (/pair)." }
+        val hintView = TextView(this).apply { text = "Digite o codigo de 6 caracteres gerado no dashboard (/pair)." }
         val input = EditText(this).apply { hint = "CODIGO" }
         val status = TextView(this).apply { text = "" }
         val btn = Button(this).apply { text = "Parear" }
-        root.addView(title); root.addView(hint); root.addView(input); root.addView(btn); root.addView(status)
+        root.addView(title); root.addView(hintView); root.addView(input); root.addView(btn); root.addView(status)
         setContentView(root)
         btn.setOnClickListener {
             val code = input.text.toString().trim()
