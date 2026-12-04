@@ -1,7 +1,7 @@
 BEGIN;
 
 ALTER TABLE devices
-    ADD COLUMN IF NOT EXISTS user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE SET NULL,
     ADD COLUMN IF NOT EXISTS auth_token TEXT,
     ADD COLUMN IF NOT EXISTS device_name TEXT,
     ADD COLUMN IF NOT EXISTS device_model TEXT,
@@ -17,7 +17,7 @@ CREATE INDEX IF NOT EXISTS idx_devices_user_id
 
 CREATE TABLE IF NOT EXISTS device_pairing_codes (
     code TEXT PRIMARY KEY,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     device_name TEXT NOT NULL DEFAULT '',
     device_model TEXT NOT NULL DEFAULT '',
     expires_at TIMESTAMPTZ NOT NULL,
