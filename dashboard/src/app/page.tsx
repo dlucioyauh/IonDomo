@@ -11,6 +11,8 @@ import { getAppMeta, isSystemApp, type AppMeta } from "@/lib/appCatalog";
 
 import type { ReactNode } from "react";
 
+import Link from "next/link";
+
 interface AppUsage {
   app_name: string;
   duration_seconds: number;
@@ -181,6 +183,12 @@ export default function Dashboard() {
                 <h1 className="text-4xl font-black bg-gradient-to-r from-violet-300 via-blue-300 to-cyan-300 bg-clip-text text-transparent tracking-tight">
                   IonDomo
                 </h1>
+                <Link
+                  href="/pair"
+                  className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-500"
+                >
+                  Parear dispositivo
+                </Link>
                 <p className="text-slate-400 text-sm mt-1 font-medium">Central de Controle Parental Inteligente</p>
               </div>
             </div>
