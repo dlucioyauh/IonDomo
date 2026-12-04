@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { getAppMeta, isSystemApp, type AppMeta } from "@/lib/appCatalog";
 
+import type { ReactNode } from "react";
+
 interface AppUsage {
   app_name: string;
   duration_seconds: number;
@@ -328,7 +330,13 @@ export default function Dashboard() {
   );
 }
 
-function StatCard({ icon, label, value, sub, gradient }: any) {
+function StatCard({ icon, label, value, sub, gradient }: {
+  icon: ReactNode;
+  label: ReactNode;
+  value: ReactNode;
+  sub?: ReactNode;
+  gradient: string;
+}) {
   return (
     <div className="group relative overflow-hidden rounded-3xl bg-slate-900/60 backdrop-blur-xl border border-slate-800 p-6 shadow-2xl hover:shadow-violet-500/20 transition-all duration-500 hover:-translate-y-1">
       <div className={`absolute inset-0 bg-gradient-to-br ${gradient} opacity-0 group-hover:opacity-10 transition-opacity duration-500`}></div>
@@ -413,7 +421,12 @@ function AppCard({ app, onClick }: { app: AppUsage; onClick: () => void }) {
   );
 }
 
-function ConfigModal({ app, onClose, onToggleBlock, onSetLimit }: any) {
+function ConfigModal({ app, onClose, onToggleBlock, onSetLimit }: {
+  app: AppUsage;
+  onClose: () => void;
+  onToggleBlock: (app: AppUsage) => void;
+  onSetLimit: (app: AppUsage, hours: number) => void;
+}) {
   const meta = getAppMeta(app.app_name);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md" onClick={onClose}>
