@@ -14,9 +14,28 @@ func corsOrigins() []string {
 	return strings.Split(os.Getenv("CORS_ORIGINS"), ",")
 }
 
+// legacyDeviceAllowed libera endpoints de device sem token APENAS em dev/staging
+// (DEVICE_LEGACY_AUTH=true). Em producao a flag fica off e tudo exige credencial.
+// TODO: remover quando o pareamento X-Device-Token existir (issue de pairing).
+func legacyDeviceAllowed(c echo.Context) bool {
+	if os.Getenv("DEVICE_LEGACY_AUTH") != "true" {
+		return false
+	}
+	switch c.Request().URL.Path {
+	case "/api/v1/telemetry", "/api/v1/app-catalog", "/api/v1/device/rules":
+		return true
+	case "/api/v1/rules":
+		return c.QueryParam("device_id") != ""
+	}
+	return false
+}
+
 func jwtAuthMiddleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
+			if legacyDeviceAllowed(c) {
+				return next(c)
+			}
 			header := c.Request().Header.Get("Authorization")
 			parts := strings.Split(header, " ")
 			if header == "" || len(parts) != 2 || parts[0] != "Bearer" {
@@ -50,6 +69,9 @@ func jwtAuthMiddleware() echo.MiddlewareFunc {
 func deviceAuthMiddleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
+			if legacyDeviceAllowed(c) {
+				return next(c)
+			}
 			token := c.Request().Header.Get("X-Device-Token")
 			if token == "" {
 				return c.JSON(http.StatusUnauthorized, map[string]string{"error": "missing device token"})
