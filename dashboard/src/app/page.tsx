@@ -282,7 +282,7 @@ export default function Dashboard() {
                     color: "#f8fafc",
                     boxShadow: "0 20px 40px rgba(0,0,0,0.5)"
                   }}
-                  formatter={(v: number) => [formatDuration(v), "Tempo de Uso"]}
+                  formatter={(v) => { const n = typeof v === "number" ? v : Number(v); return [formatDuration(Number.isFinite(n) ? n : 0), "Tempo de Uso"]; }}
                   labelFormatter={(l) => {
                     const found = filteredData.find(d => d.app_name === String(l));
                     return found ? resolveAppName(found) : getAppMeta(String(l)).name;
