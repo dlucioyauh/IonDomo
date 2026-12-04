@@ -1,5 +1,7 @@
 package com.ionkod.iondomo.telemetry
 
+import com.ionkod.iondomo.net.DeviceAuth
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -167,6 +169,7 @@ class BlockingOverlayService : Service() {
             val conn = URL("http://192.168.3.109:8080/api/v1/rules?device_id=$deviceId")
                 .openConnection() as HttpURLConnection
             conn.requestMethod = "GET"; conn.connectTimeout = 5000; conn.readTimeout = 5000
+            DeviceAuth.apply(conn)
             if (conn.responseCode != 200) return cachedBlocked
             val json = JSONObject(conn.inputStream.bufferedReader().readText())
             val arr = json.optJSONArray("blocked_apps") ?: return emptyList()

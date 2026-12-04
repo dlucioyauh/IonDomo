@@ -1,5 +1,7 @@
 package com.ionkod.iondomo.telemetry
 
+import com.ionkod.iondomo.net.DeviceAuth
+
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -68,6 +70,7 @@ class TelemetryWorker(
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
+            DeviceAuth.apply(connection)
             connection.connectTimeout = 10000
             connection.readTimeout = 10000
             connection.outputStream.write(jsonBody.toByteArray())

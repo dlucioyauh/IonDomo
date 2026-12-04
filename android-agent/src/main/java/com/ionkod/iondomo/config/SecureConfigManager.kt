@@ -22,6 +22,7 @@ object SecureConfigManager {
     // Chaves de referência (não são segredos, apenas identificadores)
     private const val KEY_API_URL = "api_base_url"
     private const val KEY_TELEMETRY_PUB_KEY = "telemetry_pub_key"
+    private const val KEY_DEVICE_TOKEN = "device_auth_token"
 
     private lateinit var encryptedPrefs: EncryptedSharedPreferences
 
@@ -52,4 +53,8 @@ object SecureConfigManager {
     fun setConfig(key: String, value: String) {
         encryptedPrefs.edit().putString(key, value).apply()
     }
+
+    fun getDeviceToken(): String? = encryptedPrefs.getString(KEY_DEVICE_TOKEN, null)
+
+    fun setDeviceToken(value: String) { setConfig(KEY_DEVICE_TOKEN, value) }
 }
