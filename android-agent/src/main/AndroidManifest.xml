@@ -30,5 +30,6 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse" />
+        <activity android:name=".PairingActivity" android:exported="false" />
     </application>
 </manifest>

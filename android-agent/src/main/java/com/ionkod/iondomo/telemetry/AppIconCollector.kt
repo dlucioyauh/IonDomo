@@ -1,5 +1,7 @@
 package com.ionkod.iondomo.telemetry
 
+import com.ionkod.iondomo.net.DeviceAuth
+
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -79,6 +81,7 @@ object AppIconCollector {
                 conn.requestMethod = "POST"
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")
+                DeviceAuth.apply(conn)
                 conn.connectTimeout = 30000
                 conn.readTimeout = 30000
                 conn.outputStream.use { it.write(body.toByteArray()) }
