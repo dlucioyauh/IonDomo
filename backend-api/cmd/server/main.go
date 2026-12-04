@@ -540,10 +540,12 @@ func main() {
 	e.POST("/api/v1/auth/register", handleAuthRegister)
 	e.POST("/api/v1/auth/login", handleAuthLogin)
 	e.POST("/api/v1/auth/refresh", handleAuthRefresh)
-	e.POST("/api/v1/auth/device-pair", handleAuthPairDevice)
+	e.POST("/api/v1/auth/device-pair/claim", handleAuthClaimPairingCode)
 
 	// ===== ROTAS DE PAI (JWT) =====
 	protected := e.Group("/api/v1", jwtAuthMiddleware())
+	protected.POST("/auth/device-pair", handleAuthPairDevice)
+	protected.POST("/auth/pairing-codes", handleAuthCreatePairingCode)
 	protected.GET("/dashboard", handleGetDashboard)
 	protected.POST("/rules", handleCreateRule)
 	protected.GET("/rules", handleGetRules)
