@@ -156,6 +156,8 @@ class MainActivity : Activity() {
         schedulePeriodicWork()
         
         // Envia catálogo de ícones uma vez
+        val paired = try { !com.ionkod.iondomo.config.SecureConfigManager.getDeviceToken().isNullOrEmpty() } catch (e: Exception) { false }
+        if (!paired) startActivity(android.content.Intent(this, PairingActivity::class.java))
         AppIconCollector.collectAndSendOnce(this, "http://192.168.3.109:8080")
         
         val immediateRequest = OneTimeWorkRequestBuilder<TelemetryWorker>().build()
