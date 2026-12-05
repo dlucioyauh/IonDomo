@@ -94,8 +94,16 @@ export default function Dashboard() {
   const [selectedApp, setSelectedApp] = useState<AppUsage | null>(null);
   const [search, setSearch] = useState("");
 
+  const [deviceID] = useState(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      return params.get("device_id") || "416fd3c8a63a8b26";
+    }
+    return "416fd3c8a63a8b26";
+  });
+
   const loadData = () => {
-    apiFetch("/api/v1/dashboard")
+    apiFetch(`/api/v1/dashboard?device_id=${deviceID}`)
       .then((res) => {
         if (!res.ok) throw new Error(`Backend retornou HTTP ${res.status}`);
         return res.json();
