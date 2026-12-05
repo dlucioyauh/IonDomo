@@ -165,8 +165,7 @@ class BlockingOverlayService : Service() {
 
     private fun fetchBlockedApps(): List<String> {
         return try {
-            val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
-            val conn = URL("http://192.168.3.109:8080/api/v1/rules?device_id=$deviceId")
+            val conn = URL("http://192.168.3.109:8080/api/v1/device/rules")
                 .openConnection() as HttpURLConnection
             conn.requestMethod = "GET"; conn.connectTimeout = 5000; conn.readTimeout = 5000
             DeviceAuth.apply(conn)

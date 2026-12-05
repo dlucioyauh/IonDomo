@@ -93,7 +93,13 @@ func handleGetDeviceRules(c echo.Context) error {
 			"requires_bible_unlock": bible,
 		})
 	}
-	return c.JSON(http.StatusOK, map[string]interface{}{"rules": rules})
+	blocked := []string{}
+	for _, r := range rules {
+		if b, ok := r["is_blocked"].(bool); ok && b {
+			blocked = append(blocked, r["app_name"].(string))
+		}
+	}
+	return c.JSON(http.StatusOK, map[string]interface{}{"rules": rules, "blocked_apps": blocked})
 }
 
 func handleGetAppCatalog(c echo.Context) error {

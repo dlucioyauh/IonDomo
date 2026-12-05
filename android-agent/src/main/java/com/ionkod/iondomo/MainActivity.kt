@@ -51,7 +51,15 @@ class MainActivity : Activity() {
 
             layout.addView(statusText)
             layout.addView(actionButton)
+            val pairButton = Button(this).apply {
+                text = "Parear dispositivo"
+                setOnClickListener { startActivity(android.content.Intent(this@MainActivity, PairingActivity::class.java)) }
+            }
+            layout.addView(pairButton)
             setContentView(layout)
+        com.ionkod.iondomo.config.SecureConfigManager.initialize(applicationContext)
+        val pairedNow = try { !com.ionkod.iondomo.config.SecureConfigManager.getDeviceToken().isNullOrEmpty() } catch (e: Exception) { false }
+        if (!pairedNow) startActivity(android.content.Intent(this, PairingActivity::class.java))
 
             updateUI()
             
@@ -156,8 +164,6 @@ class MainActivity : Activity() {
         schedulePeriodicWork()
         
         // Envia catálogo de ícones uma vez
-        val paired = try { !com.ionkod.iondomo.config.SecureConfigManager.getDeviceToken().isNullOrEmpty() } catch (e: Exception) { false }
-        if (!paired) startActivity(android.content.Intent(this, PairingActivity::class.java))
         AppIconCollector.collectAndSendOnce(this, "http://192.168.3.109:8080")
         
         val immediateRequest = OneTimeWorkRequestBuilder<TelemetryWorker>().build()
