@@ -1,3 +1,10 @@
+## v0.8.0 — Auth de produção + purga de histórico
+- JWT (pai) + X-Device-Token (device) + pareamento por código curto E2E no Poco M5
+- DEVICE_LEGACY_AUTH e legacyDeviceAllowed removidos: produção exige credencial sempre
+- /device/rules devolve rules + blocked_apps; overlay autenticado
+- Purga de history: cookies.txt e binário server removidos de todos os commits
+- Dívida registrada: setup-java v5 / Node (#70), majors Android (#61)
+
 # Changelog - IonDomo
 
 Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
