@@ -159,12 +159,11 @@ type DashboardApp struct {
 func handleGetDashboard(c echo.Context) error {
 	reqID := c.Response().Header().Get(echo.HeaderXRequestID)
 	deviceID := c.QueryParam("device_id")
-	deviceFilter := ""
-	var args []any
-	if deviceID != "" {
-		deviceFilter = " AND a.device_id = $1"
-		args = append(args, deviceID)
+	if deviceID == "" {
+		log.Warn().Str("request_id", reqID).Msg("Dashboard sem device_id")
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "device_id obrigatorio"})
 	}
+	args := []any{deviceID}
 	query := `
 		SELECT
 			a.app_name,
@@ -180,9 +179,9 @@ func handleGetDashboard(c echo.Context) error {
 		FROM app_usage a
 		LEFT JOIN parental_controls p ON a.device_id = p.device_id AND a.app_name = p.app_name
 		LEFT JOIN app_catalog ac ON a.app_name = ac.app_name
-		WHERE a.date = CURRENT_DATE AND a.app_name != 'com.ionkod.iondomo'
+		WHERE a.device_id = $1 AND a.timestamp >= NOW() - INTERVAL '24 hours'
+			AND a.app_name != 'com.ionkod.iondomo'
 			AND COALESCE(ac.is_system, FALSE) = FALSE
-	` + deviceFilter + `
 		GROUP BY a.app_name, p.is_blocked, p.daily_limit_seconds, p.requires_bible_unlock,
 				 ac.is_system, ac.icon_base64, ac.label, ac.risk_level, ac.risk_reasons
 		ORDER BY total_duration DESC
