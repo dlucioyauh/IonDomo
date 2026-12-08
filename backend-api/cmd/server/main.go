@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	ionmw "github.com/dlucioyauh/IonDomo/backend-api/internal/middleware"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -160,10 +162,9 @@ func handleGetDashboard(c echo.Context) error {
 	reqID := c.Response().Header().Get(echo.HeaderXRequestID)
 	deviceID := c.QueryParam("device_id")
 	if deviceID == "" {
-		log.Warn().Str("request_id", reqID).Msg("Dashboard sem device_id")
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "device_id obrigatorio"})
 	}
-	args := []any{deviceID}
+	userID := ionmw.GetUserIDFromJWT(c)
 	query := `
 		SELECT
 			a.app_name,
@@ -187,25 +188,30 @@ func handleGetDashboard(c echo.Context) error {
 		ORDER BY total_duration DESC
 		LIMIT 50
 	`
-	rows, err := dbPool.Query(context.Background(), query, args...)
+	var apps []DashboardApp
+	totalTime := 0
+	ctx := c.Request().Context()
+	err := ionmw.WithRLS(ctx, dbPool, userID, "", func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, query, deviceID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var app DashboardApp
+			if err := rows.Scan(&app.AppName, &app.DurationSeconds, &app.IsBlocked, &app.DailyLimit,
+				&app.RequiresBible, &app.IsSystem, &app.Icon, &app.Label, &app.RiskLevel, &app.RiskReasons); err != nil {
+				continue
+			}
+			totalTime += app.DurationSeconds
+			apps = append(apps, app)
+		}
+		return rows.Err()
+	})
 	if err != nil {
 		log.Error().Err(err).Str("request_id", reqID).Msg("Dashboard query failed")
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Database error"})
 	}
-	defer rows.Close()
-	var apps []DashboardApp
-	totalTime := 0
-	for rows.Next() {
-		var app DashboardApp
-		if err := rows.Scan(&app.AppName, &app.DurationSeconds, &app.IsBlocked, &app.DailyLimit,
-			&app.RequiresBible, &app.IsSystem, &app.Icon, &app.Label, &app.RiskLevel, &app.RiskReasons); err != nil {
-			log.Error().Err(err).Msg("Failed to scan dashboard row")
-			continue
-		}
-		totalTime += app.DurationSeconds
-		apps = append(apps, app)
-	}
-	log.Info().Str("request_id", reqID).Int("apps", len(apps)).Msg("Dashboard fetched")
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"status": "success", "data": apps, "total_time": totalTime,
 		"date": time.Now().Format("2006-01-02"),
