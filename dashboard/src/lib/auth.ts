@@ -1,9 +1,14 @@
-const API = process.env.NEXT_PUBLIC_API_URL || "http://192.168.3.109:8080"
+const API = process.env.NEXT_PUBLIC_API_URL || ""
+
+function apiBase(): string {
+  if (!API) throw new Error("NEXT_PUBLIC_API_URL nao configurada")
+  return API
+}
 
 let accessToken: string | null = null
 
 export async function login(email: string, password: string): Promise<void> {
-  const res = await fetch(`${API}/api/v1/auth/login`, {
+  const res = await fetch(`${apiBase()}/api/v1/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -15,7 +20,7 @@ export async function login(email: string, password: string): Promise<void> {
 }
 
 export async function refresh(): Promise<boolean> {
-  const res = await fetch(`${API}/api/v1/auth/refresh`, {
+  const res = await fetch(`${apiBase()}/api/v1/auth/refresh`, {
     method: "POST",
     credentials: "include",
   })
@@ -28,7 +33,7 @@ export async function refresh(): Promise<boolean> {
 export async function apiFetch(path: string, opts: RequestInit = {}): Promise<Response> {
   if (!accessToken) await refresh()
   const doFetch = () =>
-    fetch(`${API}${path}`, {
+    fetch(`${apiBase()}${path}`, {
       ...opts,
       headers: { ...(opts.headers ?? {}), Authorization: `Bearer ${accessToken}` },
     })
