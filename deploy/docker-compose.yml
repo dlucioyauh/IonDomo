@@ -1,0 +1,34 @@
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-iondomo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina}
+      POSTGRES_DB: ${POSTGRES_DB:-iondomo_db}
+    volumes: [db_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-iondomo}"]
+      interval: 5s
+      retries: 10
+  backend:
+    build: {context: .., dockerfile: deploy/Dockerfile.backend}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-iondomo}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-iondomo_db}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?defina}
+      CORS_ORIGINS: ${CORS_ORIGINS:?defina}
+      PORT: "8080"
+    depends_on:
+      db: {condition: service_healthy}
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?defina}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [backend]
+volumes: {db_data: {}, caddy_data: {}}
