@@ -179,7 +179,7 @@ func handleGetDashboard(c echo.Context) error {
 		FROM app_usage a
 		LEFT JOIN parental_controls p ON a.device_id = p.device_id AND a.app_name = p.app_name
 		LEFT JOIN app_catalog ac ON a.app_name = ac.app_name
-		WHERE a.device_id = $1 AND a.timestamp >= NOW() - INTERVAL '24 hours'
+		WHERE a.device_id = $1 AND a.time >= NOW() - INTERVAL '24 hours'
 			AND a.app_name != 'com.ionkod.iondomo'
 			AND COALESCE(ac.is_system, FALSE) = FALSE
 		GROUP BY a.app_name, p.is_blocked, p.daily_limit_seconds, p.requires_bible_unlock,
