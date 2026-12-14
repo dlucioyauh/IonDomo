@@ -417,6 +417,14 @@ func handleSubmitBibleQuiz(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 	}
 
+	if tok := c.Request().Header.Get("X-Device-Token"); tok != "" {
+		var dev string
+		if err := dbPool.QueryRow(context.Background(),
+			`SELECT device_id FROM devices WHERE auth_token=$1`, tok).Scan(&dev); err == nil && dev != "" {
+			req.DeviceID = dev
+		}
+	}
+
 	score := 0
 	var details []map[string]interface{}
 	for _, ans := range req.Answers {
@@ -456,7 +464,7 @@ func handleSubmitBibleQuiz(c echo.Context) error {
 		_, _ = dbPool.Exec(context.Background(),
 			`INSERT INTO parental_controls (device_id, app_name, is_blocked, updated_at)
 			 VALUES ($1, $2, FALSE, NOW())
-			 ON CONFLICT (device_id, app_name) DO UPDATE SET is_blocked=FALSE, updated_at=NOW()`,
+			 ON CONFLICT (device_id, app_name) DO UPDATE SET is_blocked=FALSE, requires_bible_unlock=FALSE, updated_at=NOW()`,
 			req.DeviceID, req.AppName)
 	}
 
@@ -506,6 +514,37 @@ func handleGetParentReports(c echo.Context) error {
 		reports = append(reports, r)
 	}
 	return c.JSON(http.StatusOK, map[string]interface{}{"reports": reports, "count": len(reports)})
+}
+
+func handleGetBibleNext(c echo.Context) error {
+	var book string
+	var chapter int
+	err := dbPool.QueryRow(context.Background(),
+		`SELECT book, chapter FROM bible_quizzes GROUP BY book, chapter ORDER BY random() LIMIT 1`).Scan(&book, &chapter)
+	if err != nil {
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "quiz not available"})
+	}
+	c.SetParamNames("book", "chapter")
+	c.SetParamValues(book, fmt.Sprintf("%d", chapter))
+	return handleGetBibleQuiz(c)
+}
+
+func handleGetBibleRequired(c echo.Context) error {
+	deviceID := c.Get("device_id").(string)
+	rows, err := dbPool.Query(context.Background(),
+		`SELECT app_name FROM parental_controls WHERE device_id=$1 AND requires_bible_unlock=TRUE`, deviceID)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "db error"})
+	}
+	defer rows.Close()
+	apps := []string{}
+	for rows.Next() {
+		var a string
+		if rows.Scan(&a) == nil {
+			apps = append(apps, a)
+		}
+	}
+	return c.JSON(http.StatusOK, map[string]interface{}{"bible_apps": apps})
 }
 
 func main() {
@@ -560,6 +599,7 @@ func main() {
 	// ===== ROTAS DE DEVICE (token simples) =====
 	device := e.Group("/api/v1", deviceAuthMiddleware())
 	device.GET("/device/rules", handleGetDeviceRules)
+	device.GET("/device/bible-required", handleGetBibleRequired)
 	device.POST("/telemetry", handleTelemetry)
 	device.GET("/app-catalog", handleGetAppCatalog)
 
@@ -575,6 +615,7 @@ func main() {
 
 	e.GET("/api/v1/bible/chapter/:book/:chapter", handleGetBibleChapter)
 	e.GET("/api/v1/bible/quiz/:book/:chapter", handleGetBibleQuiz)
+	e.GET("/api/v1/bible/next", handleGetBibleNext)
 	e.POST("/api/v1/bible/submit", handleSubmitBibleQuiz)
 	protected.GET("/parent/reports", handleGetParentReports)
 
