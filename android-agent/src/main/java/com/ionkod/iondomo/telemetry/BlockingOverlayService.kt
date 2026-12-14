@@ -131,6 +131,10 @@ class BlockingOverlayService : Service() {
                 val isIgnored = top != null && IGNORE_PACKAGES.any { top.startsWith(it) || it == top }
 
                 when {
+                    top != null && cachedBible.contains(top) -> {
+                        lastBlockedSeenAt = now
+                        launchBibleUnlock(top!!)
+                    }
                     isBlocked -> {
                         // App bloqueado em foco: mostra overlay e atualiza timestamp
                         lastBlockedSeenAt = now
