@@ -10,6 +10,8 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import com.ionkod.iondomo.BibleUnlockActivity
+import com.ionkod.iondomo.config.SecureConfigManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
@@ -120,6 +122,7 @@ class BlockingOverlayService : Service() {
                 val now = System.currentTimeMillis()
                 if (now - lastRulesFetch > RULES_CACHE_MS) {
                     cachedBlocked = fetchBlockedApps()
+                    cachedBible = fetchBibleApps()
                     lastRulesFetch = now
                 }
 
@@ -132,7 +135,7 @@ class BlockingOverlayService : Service() {
                         // App bloqueado em foco: mostra overlay e atualiza timestamp
                         lastBlockedSeenAt = now
                         Log.d(TAG, "Top=$top -> BLOCKED (overlay ativa)")
-                        showBlockingOverlay(top!!)
+                        if (cachedBible.contains(top)) launchBibleUnlock(top!!) else showBlockingOverlay(top!!)
                     }
                     isIgnored && overlayView != null -> {
                         // Launcher/systemui/proprio app em foco: NAO remove ainda.
@@ -161,6 +164,30 @@ class BlockingOverlayService : Service() {
             }
             if (isChecking) handler.postDelayed({ evaluateAndSchedule() }, CHECK_INTERVAL_MS)
         }.start()
+    }
+
+    private var cachedBible: List<String> = emptyList()
+    private var lastBibleLaunchAt = 0L
+
+    private fun fetchBibleApps(): List<String> {
+        return try {
+            val token = SecureConfigManager.getDeviceToken() ?: ""
+            val conn = URL("http://192.168.3.109:8080/api/v1/device/bible-required").openConnection() as java.net.HttpURLConnection
+            conn.setRequestProperty("X-Device-Token", token)
+            val j = org.json.JSONObject(conn.inputStream.bufferedReader().readText())
+            val arr = j.optJSONArray("bible_apps") ?: return emptyList()
+            (0 until arr.length()).map { arr.getString(it) }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    private fun launchBibleUnlock(pkg: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastBibleLaunchAt < 5000) return
+        lastBibleLaunchAt = now
+        val i = Intent(this, BibleUnlockActivity::class.java)
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        i.putExtra("app_name", pkg)
+        startActivity(i)
     }
 
     private fun fetchBlockedApps(): List<String> {

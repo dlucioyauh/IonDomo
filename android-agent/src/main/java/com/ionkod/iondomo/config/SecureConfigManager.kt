@@ -57,4 +57,6 @@ object SecureConfigManager {
     fun getDeviceToken(): String? = encryptedPrefs.getString(KEY_DEVICE_TOKEN, null)
 
     fun setDeviceToken(value: String) { setConfig(KEY_DEVICE_TOKEN, value) }
+
+    fun getDeviceId(): String? = encryptedPrefs.getString("device_id", null)
 }
