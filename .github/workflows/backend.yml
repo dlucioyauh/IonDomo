@@ -8,7 +8,7 @@ jobs:
     defaults: { run: { working-directory: backend-api } }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with: { go-version-file: backend-api/go.mod }
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
