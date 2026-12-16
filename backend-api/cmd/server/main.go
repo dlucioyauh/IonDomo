@@ -547,6 +547,59 @@ func handleGetBibleRequired(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]interface{}{"bible_apps": apps})
 }
 
+func handleForgeLeaderboard(c echo.Context) error {
+	rows, err := dbPool.Query(context.Background(), `
+		SELECT l.user_id, l.score, t.title
+		FROM forge_leaderboard l
+		LEFT JOIN LATERAL (
+			SELECT title FROM forge_titles WHERE user_id = l.user_id
+			ORDER BY created_at DESC LIMIT 1
+		) t ON TRUE
+		ORDER BY l.score DESC LIMIT 50`)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "db error"})
+	}
+	defer rows.Close()
+	type entry struct {
+		UserID string `json:"user_id"`
+		Score  int64  `json:"score"`
+		Title  string `json:"title"`
+	}
+	out := []entry{}
+	for rows.Next() {
+		var e entry
+		var title *string
+		if rows.Scan(&e.UserID, &e.Score, &title) == nil {
+			if title != nil {
+				e.Title = *title
+			}
+			out = append(out, e)
+		}
+	}
+	return c.JSON(http.StatusOK, map[string]interface{}{"leaderboard": out})
+}
+
+func handleForgeMe(c echo.Context) error {
+	userID := ionmw.GetUserIDFromJWT(c)
+	attrs, err := dbPool.Query(context.Background(), `
+		SELECT a.key, a.label, ua.xp, ua.level
+		FROM forge_user_attributes ua JOIN forge_attributes a ON a.id = ua.attribute_id
+		WHERE ua.user_id = $1`, userID)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "db error"})
+	}
+	defer attrs.Close()
+	list := []map[string]interface{}{}
+	for attrs.Next() {
+		var key, label string
+		var xp, level int
+		if attrs.Scan(&key, &label, &xp, &level) == nil {
+			list = append(list, map[string]interface{}{"key": key, "label": label, "xp": xp, "level": level})
+		}
+	}
+	return c.JSON(http.StatusOK, map[string]interface{}{"attributes": list})
+}
+
 func main() {
 	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
 	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: "15:04:05"})
@@ -591,6 +644,8 @@ func main() {
 	protected.POST("/auth/device-pair", handleAuthPairDevice)
 	protected.POST("/auth/pairing-codes", handleAuthCreatePairingCode)
 	protected.GET("/dashboard", handleGetDashboard)
+	protected.GET("/forge/leaderboard", handleForgeLeaderboard)
+	protected.GET("/forge/me", handleForgeMe)
 	protected.POST("/rules", handleCreateRule)
 	protected.GET("/rules", handleGetRules)
 	protected.PUT("/rules/:id", handleUpdateRule)
