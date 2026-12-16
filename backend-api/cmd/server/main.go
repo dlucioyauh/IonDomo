@@ -600,11 +600,43 @@ func handleForgeMe(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]interface{}{"attributes": list})
 }
 
+func forgeLevelForXP(xp int) int {
+	level := 1
+	for xp >= level*100 {
+		xp -= level * 100
+		level++
+	}
+	return level
+}
+
+func handleReportError(c echo.Context) error {
+	var req struct {
+		Message string `json:"message"`
+		Stack   string `json:"stack"`
+		URL     string `json:"url"`
+	}
+	if err := c.Bind(&req); err != nil || req.Message == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "message obrigatorio"})
+	}
+	_, err := dbPool.Exec(context.Background(),
+		`INSERT INTO error_reports(message, stack, url, user_agent) VALUES($1,$2,$3,$4)`,
+		req.Message, req.Stack, req.URL, c.Request().UserAgent())
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "db error"})
+	}
+	return c.JSON(http.StatusOK, map[string]string{"status": "received"})
+}
+
 func main() {
 	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
 	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: "15:04:05"})
 
-	dbConfig, err := pgxpool.ParseConfig("postgres://iondomo:iondomo123@localhost:5432/iondomo_db")
+	dbConfig, err := pgxpool.ParseConfig(func() string {
+		if d := os.Getenv("DATABASE_URL"); d != "" {
+			return d
+		}
+		return "postgres://iondomo:iondomo123@localhost:5432/iondomo_db"
+	}())
 	if err != nil {
 		log.Fatal().Err(err).Msg("Unable to parse db config")
 	}
@@ -659,6 +691,7 @@ func main() {
 	device.GET("/app-catalog", handleGetAppCatalog)
 
 	e.GET("/health", func(c echo.Context) error {
+		e.POST("/api/v1/report", handleReportError)
 		return c.JSON(http.StatusOK, map[string]string{"status": "healthy"})
 	})
 	e.POST("/api/v1/telemetry", handleTelemetry)

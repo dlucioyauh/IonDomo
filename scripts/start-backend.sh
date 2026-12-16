@@ -10,6 +10,7 @@ sleep 2
 for pid in $(lsof -tiTCP:8080 -sTCP:LISTEN 2>/dev/null); do kill -9 "$pid" 2>/dev/null || true; done
 sleep 1
 
+export DATABASE_URL=$(grep "^DATABASE_URL=" .env | cut -d= -f2-)
 export JWT_SECRET=$(grep '^JWT_SECRET=' .env | cut -d= -f2-)
 export CORS_ORIGINS="${CORS_ORIGINS:-http://localhost:3000,http://192.168.3.109:3000}"
 nohup ./bin/server > /tmp/iondomo-backend.log 2>&1 &
