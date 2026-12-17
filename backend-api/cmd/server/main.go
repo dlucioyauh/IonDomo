@@ -583,7 +583,16 @@ func handleForgeLeaderboard(c echo.Context) error {
 
 func handleForgeMe(c echo.Context) error {
 	userID := ionmw.GetUserIDFromJWT(c)
-	attrs, err := dbPool.Query(context.Background(), `
+	ctx := context.Background()
+	tx, err := dbPool.Begin(ctx)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "tx error"})
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.user_id', $1, true)`, userID); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "rls ctx error"})
+	}
+	attrs, err := tx.Query(ctx, `
 		SELECT a.key, a.label, ua.xp, ua.level
 		FROM forge_user_attributes ua JOIN forge_attributes a ON a.id = ua.attribute_id
 		WHERE ua.user_id = $1`, userID)
@@ -598,6 +607,9 @@ func handleForgeMe(c echo.Context) error {
 		if attrs.Scan(&key, &label, &xp, &level) == nil {
 			list = append(list, map[string]interface{}{"key": key, "label": label, "xp": xp, "level": level})
 		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "commit error"})
 	}
 	return c.JSON(http.StatusOK, map[string]interface{}{"attributes": list})
 }
