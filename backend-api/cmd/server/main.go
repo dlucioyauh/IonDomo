@@ -672,6 +672,7 @@ func main() {
 	e.POST("/api/v1/auth/device-pair/claim", handleAuthClaimPairingCode)
 
 	// ===== ROTAS DE PAI (JWT) =====
+	e.POST("/api/v1/report", handleReportError)
 	protected := e.Group("/api/v1", jwtAuthMiddleware())
 	protected.POST("/auth/device-pair", handleAuthPairDevice)
 	protected.POST("/auth/pairing-codes", handleAuthCreatePairingCode)
@@ -691,7 +692,6 @@ func main() {
 	device.GET("/app-catalog", handleGetAppCatalog)
 
 	e.GET("/health", func(c echo.Context) error {
-		e.POST("/api/v1/report", handleReportError)
 		return c.JSON(http.StatusOK, map[string]string{"status": "healthy"})
 	})
 	e.POST("/api/v1/telemetry", handleTelemetry)
