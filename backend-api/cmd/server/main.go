@@ -599,7 +599,6 @@ func handleForgeMe(c echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "db error"})
 	}
-	defer attrs.Close()
 	list := []map[string]interface{}{}
 	for attrs.Next() {
 		var key, label string
@@ -608,6 +607,7 @@ func handleForgeMe(c echo.Context) error {
 			list = append(list, map[string]interface{}{"key": key, "label": label, "xp": xp, "level": level})
 		}
 	}
+	attrs.Close()
 	if err := tx.Commit(ctx); err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "commit error"})
 	}
