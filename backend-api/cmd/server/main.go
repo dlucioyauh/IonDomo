@@ -502,6 +502,11 @@ func handleSubmitBibleQuiz(c echo.Context) error {
 			req.DeviceID, req.AppName)
 	}
 
+	auditLog(req.DeviceID, "device", "bible_submit", req.AppName, questionsJSON)
+	if unlocked {
+		auditLog(req.DeviceID, "device", "bible_unlock", req.AppName, questionsJSON)
+	}
+
 	msg := "Desbloqueado por 2 horas!"
 	if !unlocked {
 		msg = "Score insuficiente. Tente ler novamente."
@@ -513,6 +518,9 @@ func handleSubmitBibleQuiz(c echo.Context) error {
 }
 
 func handleGetParentReports(c echo.Context) error {
+	if err := requireParent(c); err != nil {
+		return err
+	}
 	deviceID := c.QueryParam("device_id")
 	query := `SELECT id, bible_book, bible_chapter, app_name, score, unlocked, summary, completed_at
 	          FROM bible_unlocks`
@@ -703,6 +711,27 @@ func rateLimitMW(r rate.Limit, burst int) echo.MiddlewareFunc {
 			return next(c)
 		}
 	}
+}
+
+func auditLog(actorID, actorRole, action, target string, payload []byte) {
+	if dbPool == nil {
+		return
+	}
+	_, _ = dbPool.Exec(context.Background(),
+		`INSERT INTO audit_log(actor_id, actor_role, action, target, payload) VALUES($1,$2,$3,$4,$5::jsonb)`,
+		actorID, actorRole, action, target, payload)
+}
+
+func requireParent(c echo.Context) error {
+	userID := ionmw.GetUserIDFromJWT(c)
+	if userID == "" {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "nao autenticado"})
+	}
+	var role string
+	if err := dbPool.QueryRow(context.Background(), `SELECT role FROM users WHERE id=$1`, userID).Scan(&role); err != nil || role != "parent" {
+		return c.JSON(http.StatusForbidden, map[string]string{"error": "apenas pais acessam relatorios"})
+	}
+	return nil
 }
 
 func main() {

@@ -30,3 +30,4 @@ android-agent/build/
 .env.local
 backend-api/cookies.txt
 backend-api/server
+backups/
