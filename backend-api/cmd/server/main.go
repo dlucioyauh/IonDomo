@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/labstack/echo/v4/middleware"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"golang.org/x/time/rate"
 )
 
 var dbPool *pgxpool.Pool
@@ -627,6 +629,30 @@ func handleReportError(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"status": "received"})
 }
 
+var ipLimiters = struct {
+	sync.Mutex
+	m map[string]*rate.Limiter
+}{m: map[string]*rate.Limiter{}}
+
+func rateLimitMW(r rate.Limit, burst int) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			ip := c.RealIP()
+			ipLimiters.Lock()
+			lim, ok := ipLimiters.m[ip]
+			if !ok {
+				lim = rate.NewLimiter(r, burst)
+				ipLimiters.m[ip] = lim
+			}
+			ipLimiters.Unlock()
+			if !lim.Allow() {
+				return c.JSON(http.StatusTooManyRequests, map[string]string{"error": "rate limit excedido"})
+			}
+			return next(c)
+		}
+	}
+}
+
 func main() {
 	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
 	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: "15:04:05"})
@@ -666,19 +692,19 @@ func main() {
 
 	// ===== AUTH =====
 	// ===== AUTH (público) =====
-	e.POST("/api/v1/auth/register", handleAuthRegister)
-	e.POST("/api/v1/auth/login", handleAuthLogin)
-	e.POST("/api/v1/auth/refresh", handleAuthRefresh)
-	e.POST("/api/v1/auth/device-pair/claim", handleAuthClaimPairingCode)
+	e.POST("/api/v1/auth/register", handleAuthRegister, rateLimitMW(2, 5))
+	e.POST("/api/v1/auth/login", handleAuthLogin, rateLimitMW(2, 5))
+	e.POST("/api/v1/auth/refresh", handleAuthRefresh, rateLimitMW(2, 5))
+	e.POST("/api/v1/auth/device-pair/claim", handleAuthClaimPairingCode, rateLimitMW(2, 5))
 
 	// ===== ROTAS DE PAI (JWT) =====
-	e.POST("/api/v1/report", handleReportError)
+	e.POST("/api/v1/report", handleReportError, rateLimitMW(2, 5))
 	protected := e.Group("/api/v1", jwtAuthMiddleware())
 	protected.POST("/auth/device-pair", handleAuthPairDevice)
 	protected.POST("/auth/pairing-codes", handleAuthCreatePairingCode)
 	protected.GET("/dashboard", handleGetDashboard)
-	protected.GET("/forge/leaderboard", handleForgeLeaderboard)
-	protected.GET("/forge/me", handleForgeMe)
+	protected.GET("/forge/leaderboard", handleForgeLeaderboard, rateLimitMW(10, 20))
+	protected.GET("/forge/me", handleForgeMe, rateLimitMW(10, 20))
 	protected.POST("/rules", handleCreateRule)
 	protected.GET("/rules", handleGetRules)
 	protected.PUT("/rules/:id", handleUpdateRule)
