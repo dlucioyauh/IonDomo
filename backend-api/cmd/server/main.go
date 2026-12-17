@@ -327,10 +327,32 @@ func handleGetBibleChapter(c echo.Context) error {
 
 	var content string
 	err := dbPool.QueryRow(context.Background(),
-		`SELECT content FROM bible_chapters_cache WHERE book=$1 AND chapter=$2`,
+		`SELECT content FROM bible_chapters_cache WHERE LOWER(book)=LOWER($1) AND chapter=$2`,
 		book, chapter).Scan(&content)
 
 	if err != nil {
+		// Fonte offline-first: bible_chapters.verses (dados locais curados)
+		var versesJSON []byte
+		if vErr := dbPool.QueryRow(context.Background(),
+			`SELECT verses FROM bible_chapters WHERE LOWER(book)=LOWER($1) AND chapter=$2`,
+			book, chapter).Scan(&versesJSON); vErr == nil && len(versesJSON) > 0 {
+			var verses []struct {
+				N int    `json:"n"`
+				T string `json:"t"`
+			}
+			if json.Unmarshal(versesJSON, &verses) == nil && len(verses) > 0 {
+				for _, v := range verses {
+					content += fmt.Sprintf("%d %s\n", v.N, v.T)
+				}
+				_, _ = dbPool.Exec(context.Background(),
+					`INSERT INTO bible_chapters_cache (book, chapter, content) VALUES (LOWER($1),$2,$3)
+					 ON CONFLICT (book, chapter) DO UPDATE SET content=EXCLUDED.content, fetched_at=NOW()`,
+					book, chapter, content)
+			}
+		}
+	}
+
+	if content == "" {
 		apiURL := fmt.Sprintf("https://bible-api.com/%s+%d?translation=almeida", book, chapter)
 		resp, err := http.Get(apiURL)
 		if err != nil || resp.StatusCode != 200 {
@@ -425,6 +447,16 @@ func handleSubmitBibleQuiz(c echo.Context) error {
 			`SELECT device_id FROM devices WHERE auth_token=$1`, tok).Scan(&dev); err == nil && dev != "" {
 			req.DeviceID = dev
 		}
+	}
+
+	if req.DeviceID == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "device_id obrigatorio"})
+	}
+	if req.Book == "" || req.Chapter == 0 {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "book e chapter obrigatorios"})
+	}
+	if len(req.Answers) == 0 {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "nenhuma resposta enviada"})
 	}
 
 	score := 0
@@ -592,6 +624,9 @@ func handleForgeMe(c echo.Context) error {
 	if _, err := tx.Exec(ctx, `SELECT set_config('app.user_id', $1, true)`, userID); err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "rls ctx error"})
 	}
+	var guc string
+	_ = tx.QueryRow(ctx, `SELECT current_setting('app.user_id', true)`).Scan(&guc)
+	c.Logger().Info("rls readback guc=" + guc + " userID=" + userID)
 	attrs, err := tx.Query(ctx, `
 		SELECT a.key, a.label, ua.xp, ua.level
 		FROM forge_user_attributes ua JOIN forge_attributes a ON a.id = ua.attribute_id
@@ -607,9 +642,14 @@ func handleForgeMe(c echo.Context) error {
 			list = append(list, map[string]interface{}{"key": key, "label": label, "xp": xp, "level": level})
 		}
 	}
+	if err := attrs.Err(); err != nil {
+		c.Logger().Error(err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "rows error", "detail": err.Error()})
+	}
 	attrs.Close()
 	if err := tx.Commit(ctx); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "commit error"})
+		c.Logger().Error(err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "commit error", "detail": err.Error()})
 	}
 	return c.JSON(http.StatusOK, map[string]interface{}{"attributes": list})
 }
