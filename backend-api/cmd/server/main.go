@@ -43,20 +43,25 @@ func handleTelemetry(c echo.Context) error {
 		log.Warn().Err(err).Str("request_id", reqID).Msg("Invalid telemetry payload")
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid payload"})
 	}
-	if payload.DeviceID == "" || len(payload.Apps) == 0 {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Missing device_id or apps"})
+	// SEGURANCA: device_id vem do token (middleware), NAO do body
+	deviceID, _ := c.Get("device_id").(string)
+	if deviceID == "" {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "device nao autenticado"})
+	}
+	if len(payload.Apps) == 0 {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Missing apps"})
 	}
 	now := time.Now()
 	for _, app := range payload.Apps {
 		_, err := dbPool.Exec(context.Background(),
 			`INSERT INTO app_usage (time, device_id, app_name, duration_seconds, date)
 			 VALUES ($1, $2, $3, $4, $5)`,
-			now, payload.DeviceID, app.AppName, app.DurationSeconds, payload.Date)
+			now, deviceID, app.AppName, app.DurationSeconds, payload.Date)
 		if err != nil {
 			log.Error().Err(err).Str("app", app.AppName).Msg("Failed to insert app usage")
 		}
 	}
-	log.Info().Str("request_id", reqID).Str("device", payload.DeviceID).
+	log.Info().Str("request_id", reqID).Str("device", deviceID).
 		Int("apps_count", len(payload.Apps)).Msg("Telemetry batch saved")
 	return c.JSON(http.StatusAccepted, map[string]interface{}{
 		"status": "accepted", "apps_saved": len(payload.Apps),
@@ -572,19 +577,34 @@ func handleGetBibleNext(c echo.Context) error {
 }
 
 func handleGetBibleRequired(c echo.Context) error {
-	deviceID := c.Get("device_id").(string)
-	rows, err := dbPool.Query(context.Background(),
+	deviceID, _ := c.Get("device_id").(string)
+	if deviceID == "" {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "device nao autenticado"})
+	}
+	ctx := context.Background()
+	tx, err := dbPool.Begin(ctx)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "tx error"})
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.device_id', $1, true)`, deviceID); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "rls ctx error"})
+	}
+	rows, err := tx.Query(ctx,
 		`SELECT app_name FROM parental_controls WHERE device_id=$1 AND requires_bible_unlock=TRUE`, deviceID)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "db error"})
 	}
-	defer rows.Close()
 	apps := []string{}
 	for rows.Next() {
 		var a string
 		if rows.Scan(&a) == nil {
 			apps = append(apps, a)
 		}
+	}
+	rows.Close()
+	if err := tx.Commit(ctx); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "commit error"})
 	}
 	return c.JSON(http.StatusOK, map[string]interface{}{"bible_apps": apps})
 }
