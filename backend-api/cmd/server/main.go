@@ -821,7 +821,6 @@ func main() {
 	e.GET("/health", func(c echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{"status": "healthy"})
 	})
-	e.POST("/api/v1/telemetry", handleTelemetry)
 	protected.GET("/dashboard", handleGetDashboard)
 	e.POST("/api/v1/app-catalog", handleAppCatalog)
 	protected.POST("/control/block", handleToggleBlock)
