@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"os/signal"
@@ -358,30 +357,13 @@ func handleGetBibleChapter(c echo.Context) error {
 	}
 
 	if content == "" {
-		apiURL := fmt.Sprintf("https://bible-api.com/%s+%d?translation=almeida", book, chapter)
-		resp, err := http.Get(apiURL)
-		if err != nil || resp.StatusCode != 200 {
-			return c.JSON(http.StatusBadGateway, map[string]string{"error": "bible api unavailable"})
-		}
-		defer resp.Body.Close()
-		body, _ := io.ReadAll(resp.Body)
-
-		var apiResp BibleAPIResponse
-		if err := json.Unmarshal(body, &apiResp); err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "parse failed"})
-		}
-		content = apiResp.Content
-
-		_, _ = dbPool.Exec(context.Background(),
-			`INSERT INTO bible_chapters_cache (book, chapter, content) VALUES ($1, $2, $3)
-			 ON CONFLICT (book, chapter) DO UPDATE SET content=EXCLUDED.content, fetched_at=NOW()`,
-			book, chapter, content)
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "capitulo nao disponivel"})
 	}
 
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"book": book, "chapter": chapter,
-		"content":               applySubstitutions(content),
-		"substitutions_applied": bibleSubstitutionsEnabled,
+		"content":               content,
+		"substitutions_applied": false,
 		"translation":           "Bíblia Livre (BLIVRE, 2018)",
 		"license":               "CC BY 3.0 BR",
 		"license_url":           "https://creativecommons.org/licenses/by/3.0/br/",
@@ -420,10 +402,6 @@ func handleGetBibleQuiz(c echo.Context) error {
 		var opts []string
 		_ = json.Unmarshal(optsJSON, &opts)
 		q.Options = opts
-		q.Question = applySubstitutions(q.Question)
-		for i := range q.Options {
-			q.Options[i] = applySubstitutions(q.Options[i])
-		}
 		questions = append(questions, q)
 	}
 	if len(questions) == 0 {

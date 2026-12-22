@@ -23,3 +23,11 @@ textos de propriedade de SBB / SBTB / Biblica. Incompatível com SaaS pago.
 
 ## Perguntas (quizzes)
 Autoria própria do IonDomo. Não derivam do texto licenciado além da referência factual.
+
+## Integridade do texto (decisão de produto)
+- **Fonte única:** BLIVRE local em `bible_chapters`. O fallback para `bible-api.com` foi removido:
+  ele gravava em cache texto de outra tradução enquanto o crédito dizia BLIVRE (atribuição incorreta).
+- **Nomes divinos NÃO são alterados.** A camada `applySubstitutions` (que trocava "Deus" por "Universo")
+  foi removida. `substitutions_applied` permanece na resposta como `false` por compatibilidade de cliente.
+- Únicas modificações: remoção de notas de rodapé e títulos de seção, normalização de espaços,
+  slugs de livros em minúsculo sem acento.
