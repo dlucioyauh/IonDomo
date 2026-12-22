@@ -567,7 +567,7 @@ func handleGetBibleNext(c echo.Context) error {
 	var book string
 	var chapter int
 	err := dbPool.QueryRow(context.Background(),
-		`SELECT book, chapter FROM bible_quizzes GROUP BY book, chapter ORDER BY random() LIMIT 1`).Scan(&book, &chapter)
+		`SELECT q.book, q.chapter FROM bible_quizzes q JOIN bible_chapters c ON LOWER(c.book)=LOWER(q.book) AND c.chapter=q.chapter GROUP BY q.book, q.chapter ORDER BY random() LIMIT 1`).Scan(&book, &chapter)
 	if err != nil {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "quiz not available"})
 	}
