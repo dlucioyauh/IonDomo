@@ -382,6 +382,10 @@ func handleGetBibleChapter(c echo.Context) error {
 		"book": book, "chapter": chapter,
 		"content":               applySubstitutions(content),
 		"substitutions_applied": bibleSubstitutionsEnabled,
+		"translation":           "Bíblia Livre (BLIVRE, 2018)",
+		"license":               "CC BY 3.0 BR",
+		"license_url":           "https://creativecommons.org/licenses/by/3.0/br/",
+		"attribution":           "Bíblia Livre (BLIVRE, 2018) © Diego Santos, Mario Sérgio e Marco Teles — Projeto Bíblia Livre / ebible.org. Licença CC BY 3.0 BR. Texto sem notas de rodapé e títulos de seção.",
 	})
 }
 

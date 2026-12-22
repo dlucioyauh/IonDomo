@@ -102,6 +102,19 @@ export default function BiblePage() {
             </p>
           </>
         )}
+        <footer className="mt-8 border-t border-slate-800 pt-4 text-xs leading-relaxed text-slate-500">
+          Texto bíblico: <strong>Bíblia Livre</strong> (BLIVRE, 2018) © Diego Santos, Mario Sérgio e
+          Marco Teles — Projeto Bíblia Livre / ebible.org. Licença{" "}
+          <a
+            className="underline hover:text-slate-300"
+            href="https://creativecommons.org/licenses/by/3.0/br/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            CC BY 3.0 BR
+          </a>
+          . Texto sem notas de rodapé e títulos de seção.
+        </footer>
       </div>
     </main>
   );
