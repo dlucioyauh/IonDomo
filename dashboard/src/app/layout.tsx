@@ -24,7 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><ErrorBoundary>{children}</ErrorBoundary></body>
+      <body className="min-h-full flex flex-col"><ErrorBoundary><nav className="flex gap-4 border-b border-slate-800 bg-slate-900 px-4 py-2 text-sm text-slate-300"><a href="/" className="hover:text-white">Dashboard</a><a href="/rank" className="hover:text-white">IonForge</a><a href="/pair" className="hover:text-white">Parear</a></nav>{children}</ErrorBoundary></body>
     </html>
   );
 }
