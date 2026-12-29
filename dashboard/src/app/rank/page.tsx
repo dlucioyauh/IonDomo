@@ -3,107 +3,101 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/auth";
 
-type Attr = { key: string; label: string; xp: number; level: number };
-type Entry = { user_id: string; score: number; title: string | null };
+interface ForgeMe {
+  user_id: string;
+  attributes: Array<{
+    key: string;
+    value: number;
+    level: number;
+    title: string;
+  }>;
+}
+
+interface LeaderboardEntry {
+  user_id: string;
+  total_points: number;
+  level: number;
+  title: string;
+}
 
 export default function RankPage() {
-  const [attrs, setAttrs] = useState<Attr[]>([]);
-  const [board, setBoard] = useState<Entry[]>([]);
-  const [err, setErr] = useState("");
+  const [me, setMe] = useState<ForgeMe | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    (async () => {
+    const fetchData = async () => {
       try {
         const [meRes, lbRes] = await Promise.all([
           apiFetch("/api/v1/forge/me"),
-          apiFetch("/api/v1/forge/leaderboard"),
+          apiFetch("/api/v1/forge/leaderboard")
         ]);
+
         if (meRes.ok) {
-          const d = await meRes.json();
-          setAttrs(d.attributes ?? []);
+          const meData = await meRes.json();
+          setMe(meData);
         }
+
         if (lbRes.ok) {
-          const d = await lbRes.json();
-          setBoard(d.leaderboard ?? d.entries ?? d.items ?? []);
+          const lbData = await lbRes.json();
+          setLeaderboard(lbData.entries || []);
         }
-        if (!meRes.ok && !lbRes.ok) setErr("Falha ao carregar IonForge");
-      } catch {
-        setErr("Erro de rede ao carregar IonForge");
+      } catch (err) {
+        console.error("Erro ao carregar dados:", err);
       } finally {
         setLoading(false);
       }
-    })();
+    };
+
+    fetchData();
   }, []);
 
+  if (loading) {
+    return <div className="p-6">Carregando...</div>;
+  }
+
   return (
-    <main className="min-h-screen bg-slate-950 p-6 text-white">
-      <div className="mx-auto max-w-4xl">
-        <h1 className="mb-1 text-2xl font-bold">IonForge</h1>
-        <p className="mb-6 text-sm text-slate-400">
-          Seus atributos evoluem conforme suas ações reais.
-        </p>
+    <div className="p-6 space-y-6">
+      <h1 className="text-2xl font-bold">IonForge - Ranking</h1>
 
-        {loading && <p className="text-slate-400">Carregando…</p>}
-        {err && <p className="mb-4 rounded-lg border border-red-800 bg-red-950 p-3 text-red-300">{err}</p>}
-
-        {!loading && (
-          <>
-            <h2 className="mb-3 text-lg font-semibold">Meus atributos</h2>
-            {attrs.length === 0 ? (
-              <p className="mb-8 rounded-lg border border-slate-800 bg-slate-900 p-4 text-slate-400">
-                Nenhum atributo ainda. Complete ações (ex.: leitura bíblica) para forjar o primeiro.
-              </p>
-            ) : (
-              <div className="mb-8 grid gap-3 sm:grid-cols-2">
-                {attrs.map((a) => (
-                  <div key={a.key} className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
-                    <div className="mb-1 flex items-baseline justify-between">
-                      <span className="font-semibold">{a.label}</span>
-                      <span className="text-xs text-indigo-400">nível {a.level}</span>
-                    </div>
-                    <div className="mb-2 h-2 w-full rounded bg-slate-800">
-                      <div
-                        className="h-2 rounded bg-indigo-600"
-                        style={{ width: `${Math.min(100, a.xp % 100)}%` }}
-                      />
-                    </div>
-                    <span className="text-xs text-slate-400">{a.xp} XP</span>
-                  </div>
-                ))}
+      {me && (
+        <div className="bg-blue-50 p-4 rounded-lg">
+          <h2 className="text-xl font-semibold mb-2">Seu Perfil</h2>
+          <div className="grid grid-cols-2 gap-4">
+            {me.attributes.map((attr) => (
+              <div key={attr.key} className="bg-white p-3 rounded shadow">
+                <div className="font-semibold">{attr.key}</div>
+                <div className="text-sm text-gray-600">
+                  Nível {attr.level} • {attr.value} pontos
+                </div>
+                <div className="text-xs text-blue-600 mt-1">{attr.title}</div>
               </div>
-            )}
+            ))}
+          </div>
+        </div>
+      )}
 
-            <h2 className="mb-3 text-lg font-semibold">Ranking</h2>
-            {board.length === 0 ? (
-              <p className="rounded-lg border border-slate-800 bg-slate-900 p-4 text-slate-400">
-                Ranking vazio — a view materializada precisa ser atualizada após novas pontuações.
-              </p>
-            ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-800">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-900 text-slate-400">
-                    <tr>
-                      <th className="p-3 text-left">#</th>
-                      <th className="p-3 text-left">Título</th>
-                      <th className="p-3 text-right">Pontos</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {board.map((e, i) => (
-                      <tr key={e.user_id} className="border-t border-slate-800 bg-slate-900/50">
-                        <td className="p-3">{i + 1}</td>
-                        <td className="p-3">{e.title || "Sem título"}</td>
-                        <td className="p-3 text-right font-semibold text-indigo-400">{e.score}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+      <div>
+        <h2 className="text-xl font-semibold mb-3">Leaderboard</h2>
+        <div className="space-y-2">
+          {leaderboard.map((entry, idx) => (
+            <div
+              key={entry.user_id}
+              className="bg-white p-3 rounded shadow flex justify-between items-center"
+            >
+              <div>
+                <span className="font-bold mr-2">#{idx + 1}</span>
+                <span className="text-sm text-gray-600">
+                  Nível {entry.level} • {entry.title}
+                </span>
               </div>
-            )}
-          </>
-        )}
+              <div className="text-right">
+                <div className="font-semibold">{entry.total_points} pts</div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
-    </main>
+    </div>
   );
 }
