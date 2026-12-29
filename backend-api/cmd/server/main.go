@@ -380,7 +380,7 @@ func handleGetBibleQuiz(c echo.Context) error {
 
 	rows, err := dbPool.Query(context.Background(),
 		`SELECT id, question, options, correct_index FROM bible_quizzes
-		 WHERE book=$1 AND chapter=$2 ORDER BY id LIMIT 3`, book, chapter)
+		 WHERE book=$1 AND chapter=$2 AND status='approved' ORDER BY id LIMIT 3`, book, chapter)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "db error"})
 	}
@@ -451,7 +451,7 @@ func handleSubmitBibleQuiz(c echo.Context) error {
 	for _, ans := range req.Answers {
 		var correctIdx int
 		err := dbPool.QueryRow(context.Background(),
-			`SELECT correct_index FROM bible_quizzes WHERE id=$1`, ans.ID).Scan(&correctIdx)
+			`SELECT correct_index FROM bible_quizzes WHERE id=$1 AND status='approved'`, ans.ID).Scan(&correctIdx)
 		if err != nil {
 			continue
 		}
@@ -549,7 +549,7 @@ func handleGetBibleNext(c echo.Context) error {
 	var book string
 	var chapter int
 	err := dbPool.QueryRow(context.Background(),
-		`SELECT q.book, q.chapter FROM bible_quizzes q JOIN bible_chapters c ON LOWER(c.book)=LOWER(q.book) AND c.chapter=q.chapter GROUP BY q.book, q.chapter ORDER BY random() LIMIT 1`).Scan(&book, &chapter)
+		`SELECT q.book, q.chapter FROM bible_quizzes q JOIN bible_chapters c ON LOWER(c.book)=LOWER(q.book) AND c.chapter=q.chapter WHERE q.status='approved' GROUP BY q.book, q.chapter ORDER BY random() LIMIT 1`).Scan(&book, &chapter)
 	if err != nil {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "quiz not available"})
 	}
