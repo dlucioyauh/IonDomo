@@ -489,6 +489,13 @@ func handleSubmitBibleQuiz(c echo.Context) error {
 			req.DeviceID, req.AppName)
 	}
 
+	xpAwarded := 0
+	if unlocked {
+		if n, err := awardForgeXP(req.DeviceID, req.Book, req.Chapter, score); err == nil {
+			xpAwarded = n
+		}
+	}
+
 	auditLog(req.DeviceID, "device", "bible_submit", req.AppName, questionsJSON)
 	if unlocked {
 		auditLog(req.DeviceID, "device", "bible_unlock", req.AppName, questionsJSON)
@@ -501,6 +508,7 @@ func handleSubmitBibleQuiz(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"score": score, "total": len(req.Answers),
 		"unlocked": unlocked, "time_granted_sec": 7200, "message": msg,
+		"xp_awarded": xpAwarded,
 	})
 }
 
@@ -593,13 +601,9 @@ func handleGetBibleRequired(c echo.Context) error {
 
 func handleForgeLeaderboard(c echo.Context) error {
 	rows, err := dbPool.Query(context.Background(), `
-		SELECT l.user_id, l.score, t.title
-		FROM forge_leaderboard l
-		LEFT JOIN LATERAL (
-			SELECT title FROM forge_titles WHERE user_id = l.user_id
-			ORDER BY created_at DESC LIMIT 1
-		) t ON TRUE
-		ORDER BY l.score DESC LIMIT 50`)
+		SELECT user_id, score, title
+		FROM forge_public_rank
+		ORDER BY score DESC LIMIT 50`)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "db error"})
 	}
@@ -734,6 +738,67 @@ func requireParent(c echo.Context) error {
 		return c.JSON(http.StatusForbidden, map[string]string{"error": "apenas pais acessam relatorios"})
 	}
 	return nil
+}
+
+// awardForgeXP credita XP de Fe pela leitura biblica. Idempotente por device|livro|capitulo|dia.
+// Corre em tx com app.user_id setado: o RLS das tabelas forge continua valendo.
+func awardForgeXP(deviceID, book string, chapter, score int) (int, error) {
+	ctx := context.Background()
+	var uid string
+	if err := dbPool.QueryRow(ctx, `SELECT COALESCE(user_id::text,'') FROM devices WHERE device_id=$1`, deviceID).Scan(&uid); err != nil || uid == "" {
+		return 0, nil
+	}
+	var attrID int
+	if err := dbPool.QueryRow(ctx, `SELECT id FROM forge_attributes WHERE key='fe'`).Scan(&attrID); err != nil {
+		return 0, nil
+	}
+	delta := score * 10
+	dedup := fmt.Sprintf("%s|%s|%d|%s", deviceID, book, chapter, time.Now().Format("2006-01-02"))
+	ref, _ := json.Marshal(map[string]interface{}{
+		"device_id": deviceID, "book": book, "chapter": chapter, "score": score, "dedup_key": dedup,
+	})
+	tx, err := dbPool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.user_id',$1,true)`, uid); err != nil {
+		return 0, err
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM forge_points_ledger WHERE ref->>'dedup_key'=$1`, dedup).Scan(&n); err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		return 0, tx.Commit(ctx)
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO forge_points_ledger (user_id, attribute_id, delta, reason, source, ref)
+		 VALUES ($1::uuid,$2,$3,$4,'bible_unlock',$5::jsonb)`,
+		uid, attrID, delta, "bible_unlock", ref); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO forge_user_attributes (user_id, attribute_id, xp, level, updated_at)
+		 VALUES ($1::uuid,$2,$3,1+$3/100,NOW())
+		 ON CONFLICT (user_id, attribute_id) DO UPDATE
+		 SET xp = forge_user_attributes.xp + EXCLUDED.xp,
+		     level = 1 + (forge_user_attributes.xp + EXCLUDED.xp)/100,
+		     updated_at = NOW()`,
+		uid, attrID, delta); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO forge_public_rank (user_id, score, title, updated_at)
+		 SELECT $1::uuid,
+		        COALESCE((SELECT sum(delta) FROM forge_points_ledger WHERE user_id=$1::uuid),0),
+		        (SELECT title FROM forge_titles WHERE user_id=$1::uuid ORDER BY created_at DESC LIMIT 1),
+		        NOW()
+		 ON CONFLICT (user_id) DO UPDATE SET score=EXCLUDED.score, title=EXCLUDED.title, updated_at=NOW()`,
+		uid); err != nil {
+		return 0, err
+	}
+	return delta, tx.Commit(ctx)
 }
 
 func main() {
